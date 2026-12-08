@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "aarvi-live",
+  "name": "newapp",
   "main": "worker/index.ts",
   "compatibility_date": "2025-05-01",
   "compatibility_flags": [
@@ -18,7 +18,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "aarvi-live-db",
+      "database_name": "aarvi-messages-db",
       "database_id": "c9026a8c-790f-4b86-89f6-caad6648b021",
       "migrations_dir": "migrations"
     }
