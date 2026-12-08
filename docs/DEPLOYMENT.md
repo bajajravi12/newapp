@@ -4,29 +4,24 @@
 
 AARVI LIVE shares a unified TypeScript core (`shared/types.ts`, `server/core/`, `server/services/`) across two runtimes:
 - **Local / Node.js Runtime (`server.ts`)**: Express HTTP API, `ws` WebSocket hub, `node:sqlite` database, local `data/uploads/` media store, and Vite/dist SPA serving.
-- **Cloudflare Edge Runtime (`worker/index.ts`)**: Cloudflare Worker entrypoint routing `/api/*` to D1 (`env.DB`) and R2 (`env.MEDIA_BUCKET`), and `/ws` upgrades to the `ChatRoomDO` Durable Object using the WebSocket Hibernation API.
+- **Cloudflare Edge Runtime (`worker/index.ts`)**: Cloudflare Worker entrypoint (`aarvi-live`) routing `/api/*` to the existing production D1 database (`env.DB` -> `aarvi-live-db`, ID `c9026a8c-790f-4b86-89f6-caad6648b021`), and `/ws` upgrades to the `ChatRoomDO` Durable Object using the WebSocket Hibernation API. Cloudflare R2 is intentionally not configured or used.
 
 ## 2. Cloudflare Setup Commands
 
-### A. Create D1 Databases (Staging & Production)
-```bash
-npx wrangler d1 create aarvi-live-db-staging
-npx wrangler d1 create aarvi-live-db
-```
-Copy the resulting `database_id` values into `wrangler.jsonc`.
+### A. Existing Production D1 Database
+`wrangler.jsonc` is bound to the existing production D1 database:
+- **Worker name**: `aarvi-live`
+- **D1 binding**: `DB`
+- **Database name**: `aarvi-live-db`
+- **Database ID**: `c9026a8c-790f-4b86-89f6-caad6648b021`
 
-### B. Apply Additive Migrations
+Do **not** recreate or reset the production database or run destructive migrations.
+
+### B. Apply Additive Migrations (Only When Needed)
 ```bash
 npx wrangler d1 migrations apply aarvi-live-db-staging --env staging --remote
 npx wrangler d1 migrations apply aarvi-live-db --remote
 ```
-
-### C. Create R2 Media Buckets (Optional)
-```bash
-npx wrangler r2 bucket create aarvi-live-media-staging
-npx wrangler r2 bucket create aarvi-live-media
-```
-> If R2 is omitted, `/api/attachments` returns `503 R2_UNCONFIGURED` rather than storing unbounded binary blobs inside D1.
 
 ### D. Configure Production Secrets
 Never commit secrets to GitHub. Set them via Wrangler:

@@ -164,7 +164,10 @@ export function createApiRouter(options: {
   // --- Auth Routes ---
   router.post('/auth/register', async (req: RequestWithAuth, res: Response, next: NextFunction) => {
     try {
-      const { username, displayName, password, deviceName } = req.body ?? {};
+      const { username, displayName, password, confirmPassword, deviceName } = req.body ?? {};
+      if (confirmPassword !== undefined && confirmPassword !== password) {
+        throw new AppError(400, 'PASSWORD_MISMATCH', 'Passwords do not match.');
+      }
       const result = await authService.registerUser(db, {
         username,
         displayName,
@@ -405,6 +408,9 @@ export function createApiRouter(options: {
 
   router.patch('/conversations/:id', requireAuth, async (req: RequestWithAuth, res: Response, next: NextFunction) => {
     try {
+      if (req.body && req.body.clearChat) {
+        throw new AppError(403, 'CLEAR_CHAT_DISABLED', 'Clearing chat history is not permitted.');
+      }
       await msgService.updateConversationMemberState(db, String(req.params.id), req.auth!.user.id, req.body ?? {});
       res.json({ ok: true });
     } catch (err) {

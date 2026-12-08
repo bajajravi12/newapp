@@ -8,7 +8,6 @@ import {
   Copy,
   Flag,
   LogOut,
-  RefreshCw,
   Shield,
   Trash2,
   UserPlus,
@@ -71,12 +70,6 @@ export function ConversationDetailsPanel({ onClose }: { onClose: () => void }) {
     await selectConversation(null);
     onClose();
     setToastMessage(activeConversation.isArchived ? 'Chat unarchived.' : 'Chat archived.');
-  };
-
-  const handleClearChat = async () => {
-    await api.updateConversationState(activeConversation.id, { clearChat: true });
-    await selectConversation(activeConversation.id);
-    setToastMessage('Chat history cleared for your account.');
   };
 
   const handleDeleteForMe = async () => {
@@ -191,14 +184,6 @@ export function ConversationDetailsPanel({ onClose }: { onClose: () => void }) {
           >
             <Archive className="h-4 w-4" />
             {activeConversation.isArchived ? 'Unarchive chat' : 'Archive chat'}
-          </button>
-          <button
-            type="button"
-            onClick={handleClearChat}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-900"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Clear chat for me
           </button>
           <button
             type="button"

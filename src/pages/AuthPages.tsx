@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, Copy, KeyRound, MessageSquare, ShieldCheck } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { useApp } from '../context/AppContext';
+import type { PublicUser } from '../../shared/types';
 
 export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'register' | 'recover' }) {
   const navigate = useNavigate();
@@ -12,47 +13,106 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'r
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [recoveryKey, setRecoveryKey] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [issuedRecoveryKey, setIssuedRecoveryKey] = useState<string | null>(null);
+  const [pendingSession, setPendingSession] = useState<{ user: PublicUser; token: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setError(null);
+    setSuccessMsg(null);
+  }, [initialMode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
-    setLoading(true);
-    try {
-      if (mode === 'login') {
+
+    const cleanUsername = username.trim().toLowerCase();
+
+    if (mode === 'login') {
+      if (!cleanUsername || !password) {
+        setError('Please enter both your username and password.');
+        return;
+      }
+      setLoading(true);
+      try {
         const res = await api.login({
-          username: username.trim(),
+          username: cleanUsername,
           password,
           deviceName: navigator.platform || 'Web Browser',
         });
+        setSuccessMsg('Login successful. Opening AARVI LIVE...');
         setAuthSession(res.user, res.token);
         navigate('/', { replace: true });
-      } else if (mode === 'register') {
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : 'Invalid username or password.');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    if (mode === 'register') {
+      const cleanDisplay = displayName.trim().replace(/\s+/g, ' ');
+      if (!/^[a-z0-9_]{3,24}$/.test(cleanUsername)) {
+        setError('Username must be 3 to 24 characters using only lowercase letters, numbers, or underscores.');
+        return;
+      }
+      if (cleanDisplay.length < 2 || cleanDisplay.length > 50) {
+        setError('Display name must be between 2 and 50 characters.');
+        return;
+      }
+      if (password.length < 8 || password.length > 128) {
+        setError('Password must be between 8 and 128 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+
+      setLoading(true);
+      try {
         const res = await api.register({
-          username: username.trim(),
-          displayName: displayName.trim(),
+          username: cleanUsername,
+          displayName: cleanDisplay,
           password,
+          confirmPassword,
           deviceName: navigator.platform || 'Web Browser',
         });
+        setSuccessMsg('Account created successfully.');
         setIssuedRecoveryKey(res.recoveryKey);
-        setAuthSession(res.user, res.token);
-      } else {
-        const res = await api.recover({
-          username: username.trim(),
-          recoveryKey: recoveryKey.trim(),
-          newPassword,
-        });
-        setSuccessMsg(`Password updated. Your new recovery key is ${res.recoveryKey}. Save it before signing in.`);
-        setMode('login');
-        setPassword('');
+        setPendingSession({ user: res.user, token: res.token });
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : 'Unable to create account.');
+      } finally {
+        setLoading(false);
       }
+      return;
+    }
+
+    // Recover mode
+    if (!cleanUsername || !recoveryKey.trim() || newPassword.length < 8) {
+      setError('Enter your username, recovery key, and a new password (minimum 8 characters).');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await api.recover({
+        username: cleanUsername,
+        recoveryKey: recoveryKey.trim(),
+        newPassword,
+      });
+      setSuccessMsg(`Password updated. Your new recovery key is ${res.recoveryKey}. Save it before signing in.`);
+      setMode('login');
+      setPassword('');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to complete request.');
     } finally {
@@ -67,10 +127,22 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'r
     setTimeout(() => setCopiedKey(false), 2000);
   };
 
+  const finishRegistration = () => {
+    if (pendingSession) {
+      setAuthSession(pendingSession.user, pendingSession.token);
+    }
+    navigate('/', { replace: true });
+  };
+
   if (issuedRecoveryKey) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-12 dark:bg-slate-950">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          {successMsg && (
+            <div role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+              {successMsg}
+            </div>
+          )}
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
             <KeyRound className="h-5 w-5" />
           </div>
@@ -95,7 +167,7 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'r
 
           <button
             type="button"
-            onClick={() => navigate('/', { replace: true })}
+            onClick={finishRegistration}
             className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
           >
             Continue to AARVI LIVE
@@ -168,7 +240,7 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'r
             {mode === 'login'
               ? 'Enter your username and password to open your workspace.'
               : mode === 'register'
-              ? 'Choose a unique username and display name. No email required.'
+              ? 'Choose a unique username and display name. No email or phone required.'
               : 'Use your username and one-time recovery key to set a new password.'}
           </p>
 
@@ -176,29 +248,29 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'r
           <div className="mt-6 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800/80">
             <button
               type="button"
-              onClick={() => { setMode('login'); setError(null); }}
+              onClick={() => { setMode('login'); setError(null); setSuccessMsg(null); }}
               className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
                 mode === 'login'
                   ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
-              Sign in
+              Login
             </button>
             <button
               type="button"
-              onClick={() => { setMode('register'); setError(null); }}
+              onClick={() => { setMode('register'); setError(null); setSuccessMsg(null); }}
               className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
                 mode === 'register'
                   ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
-              Create account
+              Sign up
             </button>
             <button
               type="button"
-              onClick={() => { setMode('recover'); setError(null); }}
+              onClick={() => { setMode('recover'); setError(null); setSuccessMsg(null); }}
               className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
                 mode === 'recover'
                   ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100'
@@ -216,12 +288,12 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'r
           )}
 
           {successMsg && (
-            <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+            <div role="status" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
               {successMsg}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
             <div>
               <label htmlFor="auth-username" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Username
@@ -241,7 +313,7 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'r
             {mode === 'register' && (
               <div>
                 <label htmlFor="auth-displayname" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Display name
+                  Display Name
                 </label>
                 <input
                   id="auth-displayname"
@@ -256,22 +328,43 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'r
             )}
 
             {mode !== 'recover' ? (
-              <div>
-                <label htmlFor="auth-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Password
-                </label>
-                <input
-                  id="auth-password"
-                  type="password"
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  required
-                  minLength={8}
-                  placeholder="Minimum 8 characters"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                />
-              </div>
+              <>
+                <div>
+                  <label htmlFor="auth-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Password
+                  </label>
+                  <input
+                    id="auth-password"
+                    type="password"
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    required
+                    minLength={8}
+                    placeholder={mode === 'login' ? 'Enter your password' : 'Minimum 8 characters'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                {mode === 'register' && (
+                  <div>
+                    <label htmlFor="auth-confirm-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Confirm Password
+                    </label>
+                    <input
+                      id="auth-confirm-password"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      minLength={8}
+                      placeholder="Re-enter your password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                )}
+              </>
             ) : (
               <>
                 <div>
@@ -314,42 +407,12 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'r
               {loading
                 ? 'Working...'
                 : mode === 'login'
-                ? 'Sign in'
+                ? 'Login'
                 : mode === 'register'
                 ? 'Create account'
                 : 'Reset password'}
             </button>
           </form>
-
-          {mode === 'login' && (
-            <div className="mt-6 border-t border-slate-200 pt-5 dark:border-slate-800">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Quick preview sign-in (seeded collaborator accounts):
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUsername('priya');
-                    setPassword('AarviDemo!2026');
-                  }}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                >
-                  Fill Priya (@priya)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUsername('arjun');
-                    setPassword('AarviDemo!2026');
-                  }}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                >
-                  Fill Arjun (@arjun)
-                </button>
-              </div>
-            </div>
-          )}
 
           <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">
             {mode === 'login' ? (
@@ -363,7 +426,7 @@ export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'r
               <>
                 Already registered?{' '}
                 <Link to="/login" onClick={() => setMode('login')} className="font-semibold text-blue-600 hover:underline">
-                  Sign in
+                  Login
                 </Link>
               </>
             )}

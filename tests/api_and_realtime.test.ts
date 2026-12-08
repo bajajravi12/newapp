@@ -297,8 +297,94 @@ test('end-to-end auth, messaging, idempotency, pagination, groups, attachments, 
     const charlieAfterSuspend = await apiJson(srv.baseUrl, '/api/auth/me', { token: charlieToken });
     assert.equal(charlieAfterSuspend.status, 401);
 
+    // 9. Clear chat is disabled and never clears existing messages
+    const clearAttempt = await apiJson(srv.baseUrl, `/api/conversations/${convId}`, {
+      method: 'PATCH',
+      token: bobToken,
+      body: { clearChat: true },
+    });
+    assert.equal(clearAttempt.status, 403);
+
+    const msgsStillIntact = await apiJson<{ messages: Array<{ id: string }> }>(
+      srv.baseUrl,
+      `/api/conversations/${convId}/messages?limit=20`,
+      { token: bobToken }
+    );
+    assert.equal(msgsStillIntact.status, 200);
+    assert.equal(msgsStillIntact.data.messages.length, 5);
+
+    // 10. Account deletion endpoints do not exist
+    for (const delPath of ['/api/profile', '/api/auth/me', '/api/users/me', '/api/account']) {
+      const delRes = await fetch(`${srv.baseUrl}${delPath}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${bobToken}` },
+      });
+      assert.equal(delRes.status, 404);
+    }
+
+    // 11. Confirm password mismatch & wrong credentials & logout session validation
+    const mismatchReg = await apiJson(srv.baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        username: 'dave_test',
+        displayName: 'Dave Test',
+        password: 'Password!123',
+        confirmPassword: 'Different!123',
+      },
+    });
+    assert.equal(mismatchReg.status, 400);
+
+    const badLogin = await apiJson(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { username: 'bob_test', password: 'WrongPassword!123' },
+    });
+    assert.equal(badLogin.status, 401);
+
+    const validMe = await apiJson<{ authenticated: boolean; user: { username: string } }>(
+      srv.baseUrl,
+      '/api/auth/me',
+      { token: bobToken }
+    );
+    assert.equal(validMe.status, 200);
+    assert.equal(validMe.data.user.username, 'bob_test');
+
+    const logoutRes = await apiJson(srv.baseUrl, '/api/auth/logout', {
+      method: 'POST',
+      token: bobToken,
+    });
+    assert.equal(logoutRes.status, 200);
+
+    const revokedMe = await apiJson(srv.baseUrl, '/api/auth/me', { token: bobToken });
+    assert.equal(revokedMe.status, 401);
+
     bobWs.close();
   } finally {
     await srv.stop();
   }
+});
+
+test('Cloudflare configuration preserves exact production D1 ID and excludes R2', () => {
+  const wranglerRaw = fs.readFileSync(path.resolve(process.cwd(), 'wrangler.jsonc'), 'utf8');
+  const wrangler = JSON.parse(wranglerRaw) as {
+    name: string;
+    d1_databases: Array<{ binding: string; database_name: string; database_id: string }>;
+    r2_buckets?: unknown;
+    env?: { staging?: { r2_buckets?: unknown } };
+  };
+
+  assert.equal(wrangler.name, 'aarvi-live');
+  assert.equal(wrangler.d1_databases.length, 1);
+  assert.equal(wrangler.d1_databases[0].binding, 'DB');
+  assert.equal(wrangler.d1_databases[0].database_name, 'aarvi-live-db');
+  assert.equal(wrangler.d1_databases[0].database_id, 'c9026a8c-790f-4b86-89f6-caad6648b021');
+  assert.equal(wrangler.r2_buckets, undefined);
+  assert.equal(wrangler.env?.staging?.r2_buckets, undefined);
+  assert.equal(wranglerRaw.includes('MEDIA_BUCKET'), false);
+
+  const workerIndex = fs.readFileSync(path.resolve(process.cwd(), 'worker/index.ts'), 'utf8');
+  const workerTypes = fs.readFileSync(path.resolve(process.cwd(), 'worker/types.ts'), 'utf8');
+  assert.equal(workerIndex.includes('MEDIA_BUCKET'), false);
+  assert.equal(workerIndex.includes('r2Configured'), false);
+  assert.equal(workerTypes.includes('MEDIA_BUCKET'), false);
+  assert.equal(workerTypes.includes('R2Bucket'), false);
 });

@@ -70,7 +70,7 @@ export const api = {
   },
 
   // Auth
-  register(payload: { username: string; displayName: string; password: string; deviceName?: string }) {
+  register(payload: { username: string; displayName: string; password: string; confirmPassword?: string; deviceName?: string }) {
     return request<{ user: PublicUser; token: string; sessionId: string; recoveryKey: string }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -162,7 +162,7 @@ export const api = {
   },
   updateConversationState(
     conversationId: string,
-    patch: { mutedUntil?: number | null; isArchived?: boolean; clearChat?: boolean; deleteForMe?: boolean }
+    patch: { mutedUntil?: number | null; isArchived?: boolean; deleteForMe?: boolean }
   ) {
     return request<{ ok: boolean }>(`/api/conversations/${encodeURIComponent(conversationId)}`, {
       method: 'PATCH',

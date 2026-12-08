@@ -992,39 +992,19 @@ export async function updateConversationMemberState(
   action: {
     mutedUntil?: number | null;
     isArchived?: boolean;
-    clearChat?: boolean;
     deleteForMe?: boolean;
   }
 ): Promise<void> {
   await assertConversationMember(db, conversationId, userId);
 
-  if (action.clearChat) {
-    const conv = await db
-      .prepare('SELECT last_seq FROM conversations WHERE id = ?')
-      .bind(conversationId)
-      .first<{ last_seq: number }>();
-    await db
-      .prepare(
-        `UPDATE conversation_members
-         SET cleared_before_seq = ?, unread_count = 0, last_read_seq = ?
-         WHERE conversation_id = ? AND user_id = ?`
-      )
-      .bind(conv?.last_seq ?? 0, conv?.last_seq ?? 0, conversationId, userId)
-      .run();
-  }
-
   if (action.deleteForMe) {
-    const conv = await db
-      .prepare('SELECT last_seq FROM conversations WHERE id = ?')
-      .bind(conversationId)
-      .first<{ last_seq: number }>();
     await db
       .prepare(
         `UPDATE conversation_members
-         SET hidden_at = ?, cleared_before_seq = ?, unread_count = 0
+         SET hidden_at = ?, unread_count = 0
          WHERE conversation_id = ? AND user_id = ?`
       )
-      .bind(Date.now(), conv?.last_seq ?? 0, conversationId, userId)
+      .bind(Date.now(), conversationId, userId)
       .run();
     return;
   }
