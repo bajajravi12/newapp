@@ -64,11 +64,13 @@ async function readJsonBody<T = Record<string, unknown>>(request: Request): Prom
 
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
-    const requestId = createRequestId();
-    const url = new URL(request.url);
-    const { pathname, searchParams } = url;
-
+    // Keep request setup inside the error boundary: even failures while creating
+    // diagnostics or parsing the URL must return a controlled response, not 1101.
+    let requestId = `req_${Date.now().toString(36)}`;
     try {
+      requestId = createRequestId();
+      const url = new URL(request.url);
+      const { pathname, searchParams } = url;
       // WebSocket upgrade -> Durable Object
       if (pathname === '/ws') {
         const token = searchParams.get('token') || getBearerToken(request);
@@ -254,8 +256,28 @@ export default {
 
       return jsonWithHeaders({ error: 'Not Found', code: 'NOT_FOUND', requestId }, 404, requestId);
     } catch (err) {
-      const info = classifyError(err);
-      return jsonWithHeaders({ error: info.message, code: info.code, requestId }, info.status, requestId);
+      // Mirror the defensive error handling used by the stable Bsjdj Worker.
+      // Log the underlying exception in Cloudflare Workers Logs; never expose internals to clients.
+      console.error('[AARVI_WORKER_EXCEPTION]', {
+        requestId,
+        method: request.method,
+        url: request.url,
+        error: err instanceof Error ? err.stack || err.message : String(err),
+      });
+      try {
+        const info = classifyError(err);
+        return jsonWithHeaders({ error: info.message, code: info.code, requestId }, info.status, requestId);
+      } catch (responseError) {
+        console.error('[AARVI_ERROR_HANDLER_FAILURE]', responseError);
+        return new Response(JSON.stringify({
+          error: 'An unexpected server error occurred.',
+          code: 'INTERNAL_ERROR',
+          requestId,
+        }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json', 'X-Request-Id': requestId },
+        });
+      }
     }
   },
 };
