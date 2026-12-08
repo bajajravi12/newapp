@@ -165,8 +165,12 @@ export function createApiRouter(options: {
   router.post('/auth/register', async (req: RequestWithAuth, res: Response, next: NextFunction) => {
     try {
       const { username, displayName, password, confirmPassword, deviceName } = req.body ?? {};
-      if (confirmPassword !== undefined && confirmPassword !== password) {
-        throw new AppError(400, 'PASSWORD_MISMATCH', 'Passwords do not match.');
+      if (
+        typeof confirmPassword !== 'string' ||
+        typeof password !== 'string' ||
+        confirmPassword !== password
+      ) {
+        throw new AppError(400, 'PASSWORD_MISMATCH', 'A matching confirm password is required.');
       }
       const result = await authService.registerUser(db, {
         username,
