@@ -109,9 +109,25 @@ export default {
 
       // Public auth endpoints
       if (pathname === '/api/auth/register' && request.method === 'POST') {
-        const body = await readJsonBody<{ username: string; displayName: string; password: string; deviceName?: string }>(request);
+        const body = await readJsonBody<{
+          username: string;
+          displayName: string;
+          password: string;
+          confirmPassword?: string;
+          deviceName?: string;
+        }>(request);
+        if (
+          typeof body.confirmPassword !== 'string' ||
+          typeof body.password !== 'string' ||
+          body.confirmPassword !== body.password
+        ) {
+          throw new AppError(400, 'PASSWORD_MISMATCH', 'A matching confirm password is required.');
+        }
         const result = await authService.registerUser(env.DB, {
-          ...body,
+          username: body.username,
+          displayName: body.displayName,
+          password: body.password,
+          deviceName: body.deviceName,
           ipAddress: request.headers.get('CF-Connecting-IP') ?? '',
           userAgent: request.headers.get('User-Agent') ?? '',
         });
