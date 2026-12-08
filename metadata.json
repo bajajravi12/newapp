@@ -1,0 +1,6 @@
+{
+  "name": "AARVI LIVE",
+  "description": "Production-grade real-time messaging, group collaboration, media sharing, and WebRTC voice/video communication platform.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
