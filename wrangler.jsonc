@@ -17,7 +17,7 @@
     {
       "binding": "DB",
       "database_name": "aarvi-live-db",
-      "database_id": "REPLACE_WITH_PRODUCTION_D1_ID",
+      "database_id": "c9026a8c-790f-4b86-89f6-caad6648b021",
       "migrations_dir": "migrations"
     }
   ],
