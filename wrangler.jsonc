@@ -3,7 +3,9 @@
   "name": "aarvi-live",
   "main": "worker/index.ts",
   "compatibility_date": "2025-05-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -32,13 +34,9 @@
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["ChatRoomDO"]
-    }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "MEDIA_BUCKET",
-      "bucket_name": "aarvi-live-media"
+      "new_sqlite_classes": [
+        "ChatRoomDO"
+      ]
     }
   ],
   "vars": {
@@ -62,13 +60,7 @@
             "class_name": "ChatRoomDO"
           }
         ]
-      },
-      "r2_buckets": [
-        {
-          "binding": "MEDIA_BUCKET",
-          "bucket_name": "aarvi-live-media-staging"
-        }
-      ]
+      }
     }
   }
 }
