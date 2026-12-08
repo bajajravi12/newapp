@@ -58,7 +58,9 @@ test('end-to-end auth, messaging, idempotency, pagination, groups, attachments, 
       '/api/auth/register',
       {
         method: 'POST',
-        body: { username: 'alice_test', displayName: 'Alice Test', password: 'Password!123' },
+        body: { username: 'alice_test', displayName: 'Alice Test', password: 'Password!123',
+          confirmPassword: 'Password!123',
+        },
       }
     );
     assert.equal(aliceReg.status, 201);
@@ -66,7 +68,9 @@ test('end-to-end auth, messaging, idempotency, pagination, groups, attachments, 
 
     const dupReg = await apiJson(srv.baseUrl, '/api/auth/register', {
       method: 'POST',
-      body: { username: 'alice_test', displayName: 'Duplicate', password: 'Password!123' },
+      body: { username: 'alice_test', displayName: 'Duplicate', password: 'Password!123',
+          confirmPassword: 'Password!123',
+        },
     });
     assert.equal(dupReg.status, 409);
 
@@ -75,7 +79,9 @@ test('end-to-end auth, messaging, idempotency, pagination, groups, attachments, 
       '/api/auth/register',
       {
         method: 'POST',
-        body: { username: 'bob_test', displayName: 'Bob Test', password: 'Password!123' },
+        body: { username: 'bob_test', displayName: 'Bob Test', password: 'Password!123',
+          confirmPassword: 'Password!123',
+        },
       }
     );
     assert.equal(bobReg.status, 201);
@@ -85,7 +91,9 @@ test('end-to-end auth, messaging, idempotency, pagination, groups, attachments, 
       '/api/auth/register',
       {
         method: 'POST',
-        body: { username: 'charlie_test', displayName: 'Charlie Test', password: 'Password!123' },
+        body: { username: 'charlie_test', displayName: 'Charlie Test', password: 'Password!123',
+          confirmPassword: 'Password!123',
+        },
       }
     );
     assert.equal(charlieReg.status, 201);
@@ -323,6 +331,16 @@ test('end-to-end auth, messaging, idempotency, pagination, groups, attachments, 
     }
 
     // 11. Confirm password mismatch & wrong credentials & logout session validation
+    const missingConfirmReg = await apiJson(srv.baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        username: 'dave_missing_confirm',
+        displayName: 'Dave Missing Confirm',
+        password: 'Password!123',
+      },
+    });
+    assert.equal(missingConfirmReg.status, 400);
+
     const mismatchReg = await apiJson(srv.baseUrl, '/api/auth/register', {
       method: 'POST',
       body: {
