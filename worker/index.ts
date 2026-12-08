@@ -1,8 +1,6 @@
 import type { WorkerEnv } from './types';
 import { ChatRoomDO } from './durable-objects/ChatRoomDO';
 import { AppError, classifyError, createRequestId } from '../server/core/errors';
-import { generateId } from '../server/core/crypto';
-import { validateAttachmentUpload } from '../server/core/validation';
 import * as authService from '../server/services/authService';
 import * as msgService from '../server/services/messagingService';
 import * as groupService from '../server/services/groupService';
@@ -102,7 +100,6 @@ export default {
             service: 'aarvi-live-worker',
             database: 'connected',
             migrationsApplied: Number(migRow?.cnt ?? 0),
-            r2Configured: Boolean(env.MEDIA_BUCKET),
             timestamp: Date.now(),
           },
           200,
@@ -219,52 +216,6 @@ export default {
           }
           return jsonWithHeaders({ message, duplicate }, duplicate ? 200 : 201, requestId);
         }
-      }
-
-      // R2 Attachment Upload & Secure Download
-      if (pathname === '/api/attachments' && request.method === 'POST') {
-        if (!env.MEDIA_BUCKET) {
-          throw new AppError(503, 'R2_UNCONFIGURED', 'R2 media bucket is not configured on this Worker.');
-        }
-        const form = await request.formData();
-        const file = form.get('file') as File | null;
-        if (!file) throw new AppError(400, 'NO_FILE', 'No file provided.');
-        const validated = validateAttachmentUpload(file.name, file.type, file.size);
-        const id = generateId('att');
-        const key = `${id}_${validated.safeName}`;
-        await env.MEDIA_BUCKET.put(key, await file.arrayBuffer(), {
-          httpMetadata: { contentType: validated.mimeType },
-        });
-        const convId = form.get('conversationId');
-        const attachment = await mcaService.createAttachmentRecord(env.DB, {
-          id,
-          uploaderId: auth.user.id,
-          conversationId: typeof convId === 'string' ? convId : null,
-          fileName: validated.safeName,
-          mimeType: validated.mimeType,
-          sizeBytes: validated.sizeBytes,
-          storageDriver: 'r2',
-          storageKey: key,
-        });
-        return jsonWithHeaders({ attachment }, 201, requestId);
-      }
-
-      const attMatch = /^\/api\/attachments\/([^/]+)$/.exec(pathname);
-      if (attMatch && request.method === 'GET') {
-        if (!env.MEDIA_BUCKET) {
-          throw new AppError(503, 'R2_UNCONFIGURED', 'R2 media bucket is not configured.');
-        }
-        const att = await mcaService.authorizeAttachmentAccess(env.DB, attMatch[1], auth.user.id);
-        const obj = await env.MEDIA_BUCKET.get(att.storageKey);
-        if (!obj) throw new AppError(404, 'FILE_MISSING', 'Attachment object not found.');
-        return new Response(obj.body, {
-          headers: {
-            'Content-Type': att.mimeType,
-            'Content-Disposition': `inline; filename="${att.fileName}"`,
-            'Cache-Control': 'private, max-age=3600',
-            'X-Content-Type-Options': 'nosniff',
-          },
-        });
       }
 
       if (pathname === '/api/groups' && request.method === 'POST') {
